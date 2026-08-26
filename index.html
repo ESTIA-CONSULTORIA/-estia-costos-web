@@ -251,6 +251,18 @@
     border-radius:7px;padding:8px;font-size:12px;cursor:pointer;text-align:center;}
   .cr-login-mode-tab.active{border-color:var(--amber);color:var(--amber-soft);}
   .cr-login-pin-input{letter-spacing:6px;text-align:center;font-size:18px;}
+  .cr-variantes-box{margin-top:16px;border-top:1px dashed var(--line);padding-top:12px;}
+  .cr-variantes-title{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;}
+  .cr-variant-row{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;}
+  .cr-variant-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .cr-variant-head input[data-vf="nombre"]{flex:1;min-width:140px;background:none;border:none;color:var(--cream);font-size:13px;font-weight:600;}
+  .cr-variant-price{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:12px;}
+  .cr-variant-price input{width:60px;background:var(--panel-2,var(--bg));border:1px solid var(--line);border-radius:5px;color:var(--cream);padding:3px 5px;text-align:right;}
+  .cr-variant-cost{font-size:11.5px;color:var(--muted);}
+  .cr-variant-items{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);}
+  .cr-variant-item-row{display:flex;align-items:center;gap:6px;margin-bottom:5px;font-size:12px;}
+  .cr-variant-item-row select{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--cream);border-radius:5px;padding:3px 5px;font-size:12px;}
+  .cr-variant-item-row input{width:55px;background:var(--bg);border:1px solid var(--line);color:var(--cream);border-radius:5px;padding:3px 5px;font-size:12px;}
   .cr-app-hidden{display:none !important;}
   .cr-user-badge{
     font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:8px;
@@ -478,6 +490,11 @@
       update: (id, dto) => apiFetch('/users/' + id, {method:'PUT', body: JSON.stringify(dto)}),
       remove: (id) => apiFetch('/users/' + id, {method:'DELETE'}),
     },
+    variantes: {
+      create: (recipeId, dto) => apiFetch('/recipes/' + recipeId + '/variantes', {method:'POST', body: JSON.stringify(dto)}),
+      update: (variantId, dto) => apiFetch('/recipes/variantes/' + variantId, {method:'PUT', body: JSON.stringify(dto)}),
+      remove: (variantId) => apiFetch('/recipes/variantes/' + variantId, {method:'DELETE'}),
+    },
   };
 
   // ---------- Sesión ----------
@@ -623,6 +640,25 @@
     const foodCostReal = precioFinal>0 ? costoTotal/precioFinal : null;
     const utilidad = precioFinal>0 ? precioFinal-costoTotal : null;
     return {subtotal, costoPorcion, costoAdicional, costoTotal, precioPorFoodCost, precioPorMargen, foodCostReal, utilidad};
+  }
+
+  // Costo de UNA variante/opción: subtotal de la receta base + los ingredientes
+  // extra propios de esa opción, aplicando la misma fórmula que costoMenuItem.
+  function costoVariante(recipe, variant){
+    const baseSubtotal = calcularSubtotal(recipe.id, new Set(), new Map());
+    const extraSubtotal = (variant.items||[]).reduce((sum,item)=>{
+      const info = resolveComponenteInfo(itemToRef(item));
+      return sum + n(item.cantidad) * (info?info.costoUnitario:0);
+    }, 0);
+    const subtotal = baseSubtotal + extraSubtotal;
+    const porciones = n(recipe.porciones)>0 ? n(recipe.porciones) : 1;
+    const costoPorcion = subtotal/porciones;
+    const costoAdicional = costoPorcion * (n(recipe.costosAdicionalesPct)/100);
+    const costoTotal = costoPorcion + costoAdicional;
+    const precioFinal = n(variant.precioFinal);
+    const foodCostReal = precioFinal>0 ? costoTotal/precioFinal : null;
+    const utilidad = precioFinal>0 ? precioFinal-costoTotal : null;
+    return {subtotal, costoPorcion, costoAdicional, costoTotal, foodCostReal, utilidad};
   }
 
   function listaComponentes(excludeRecipeId){
@@ -898,6 +934,46 @@
           <span style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">utilidad / porción</span>
         </div>
       </div>
+      ${renderVariantesBox(recipe)}
+    </div>`;
+  }
+
+  // Sección de opciones/variantes dentro de una tarjeta de platillo/bebida
+  // (ej. "Chilaquiles Verde" con "+ Huevo al gusto", "+ Arrachera", etc.)
+  function renderVariantesBox(recipe){
+    const variantes = recipe.variantes || [];
+    const filas = variantes.map(v=>{
+      const cv = costoVariante(recipe, v);
+      const itemRows = (v.items||[]).map((item,i)=>{
+        const info = resolveComponenteInfo(itemToRef(item));
+        return `<div class="cr-variant-item-row" data-vi="${i}">
+          <select data-vif="ref">${optionsComponentes(itemToRef(item), recipe.id)}</select>
+          <input data-vif="cantidad" type="number" min="0" step="0.001" value="${item.cantidad}"/>
+          <span class="cr-readonly" style="width:36px;">${info?info.unidad:'⚠'}</span>
+          <button class="cr-icon-btn" data-delvariantitem="${i}">✕</button>
+        </div>`;
+      }).join("");
+      return `
+      <div class="cr-variant-row" data-variant-id="${v.id}">
+        <div class="cr-variant-head">
+          <input data-vf="nombre" value="${esc(v.nombre)}" placeholder="ej. + Huevo al gusto"/>
+          <span class="cr-variant-price">Precio total $<input data-vf="precioFinal" type="number" min="0" step="1" value="${v.precioFinal}"/></span>
+          <span class="cr-variant-cost">Costo: ${money(cv.costoTotal)}</span>
+          ${foodCostBadge(cv.foodCostReal)}
+          <button class="cr-icon-btn" data-delvariant="1" title="Eliminar opción">✕</button>
+        </div>
+        <div class="cr-variant-items">
+          ${itemRows}
+          <button class="cr-link-btn" data-addvariantitem="1">+ ingrediente extra de esta opción</button>
+        </div>
+      </div>`;
+    }).join("");
+
+    return `
+    <div class="cr-variantes-box">
+      <div class="cr-variantes-title">Opciones que el cliente puede elegir (ej. "+ Huevo al gusto", "+ Arrachera")</div>
+      ${filas}
+      <button class="cr-link-btn" data-addvariant="1">+ Agregar opción</button>
     </div>`;
   }
 
@@ -988,6 +1064,79 @@
       items.push(Object.assign({cantidad:0}, refToItemFields(list[0].ref)));
       try{ await api.recipes.update(recipe.id, {items}); await refreshAndRender(); }
       catch(e){ toast(e.message); }
+    });
+
+    bindVariantesBox(cardEl, recipe);
+  }
+
+  // Binding de la sección de opciones/variantes (nombre, precio, ingredientes extra, agregar/eliminar)
+  function bindVariantesBox(cardEl, recipe){
+    cardEl.querySelectorAll(".cr-variant-row").forEach(row=>{
+      const variantId = row.dataset.variantId;
+      const variant = (recipe.variantes||[]).find(v=>v.id===variantId);
+      if(!variant) return;
+
+      row.querySelectorAll("[data-vf]").forEach(inp=>{
+        let timer;
+        inp.addEventListener("input", ()=>{
+          clearTimeout(timer);
+          timer = setTimeout(async ()=>{
+            const f = inp.dataset.vf;
+            const val = f==="precioFinal" ? n(inp.value) : inp.value;
+            try{ await api.variantes.update(variantId, {[f]: val}); await refreshAndRender(); }
+            catch(e){ toast(e.message); }
+          }, 500);
+        });
+      });
+
+      const delVariantBtn = row.querySelector("[data-delvariant]");
+      if(delVariantBtn) delVariantBtn.addEventListener("click", async ()=>{
+        if(!confirm(`¿Eliminar la opción "${variant.nombre}"?`)) return;
+        try{ await api.variantes.remove(variantId); await refreshAndRender(); }
+        catch(e){ toast(e.message); }
+      });
+
+      row.querySelectorAll(".cr-variant-item-row").forEach(itemRow=>{
+        const i = parseInt(itemRow.dataset.vi,10);
+        itemRow.querySelectorAll("[data-vif]").forEach(inp=>{
+          inp.addEventListener("change", async ()=>{
+            const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+            const f = inp.dataset.vif;
+            if(f==="ref"){
+              items[i] = Object.assign({}, items[i], refToItemFields(inp.value));
+            } else {
+              items[i] = Object.assign({}, items[i], {cantidad: n(inp.value)});
+            }
+            try{ await api.variantes.update(variantId, {items}); await refreshAndRender(); }
+            catch(e){ toast(e.message); }
+          });
+        });
+        const delItemBtn = itemRow.querySelector("[data-delvariantitem]");
+        if(delItemBtn) delItemBtn.addEventListener("click", async ()=>{
+          const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+          items.splice(i,1);
+          try{ await api.variantes.update(variantId, {items}); await refreshAndRender(); }
+          catch(e){ toast(e.message); }
+        });
+      });
+
+      const addItemBtn = row.querySelector(":scope > .cr-variant-items > [data-addvariantitem]");
+      if(addItemBtn) addItemBtn.addEventListener("click", async ()=>{
+        const list = listaComponentes(recipe.id);
+        if(!list.length){ toast("Primero agrega al menos un insumo"); return; }
+        const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+        items.push(Object.assign({cantidad:0}, refToItemFields(list[0].ref)));
+        try{ await api.variantes.update(variantId, {items}); await refreshAndRender(); }
+        catch(e){ toast(e.message); }
+      });
+    });
+
+    const addVariantBtn = cardEl.querySelector(":scope > .cr-variantes-box > [data-addvariant]");
+    if(addVariantBtn) addVariantBtn.addEventListener("click", async ()=>{
+      try{
+        await api.variantes.create(recipe.id, {nombre:"Nueva opción", precioFinal:0, items:[]});
+        await refreshAndRender();
+      }catch(e){ toast(e.message); }
     });
   }
 
