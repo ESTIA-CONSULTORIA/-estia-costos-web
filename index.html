@@ -1046,7 +1046,7 @@
       const i = parseInt(tr.dataset.i,10);
       tr.querySelectorAll("[data-f]").forEach(inp=>{
         inp.addEventListener("change", async ()=>{
-          const items = (recipe.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+          const items = (recipe.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:n(it.cantidad)}));
           const f = inp.dataset.f;
           if(f==="ref"){
             const fields = refToItemFields(inp.value);
@@ -1060,7 +1060,7 @@
       });
       const delBtn = tr.querySelector("[data-delrow]");
       if(delBtn) delBtn.addEventListener("click", async ()=>{
-        const items = (recipe.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+        const items = (recipe.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:n(it.cantidad)}));
         items.splice(i,1);
         try{ await api.recipes.update(recipe.id, {items}); await refreshAndRender(); }
         catch(e){ toast(e.message); }
@@ -1070,7 +1070,7 @@
     if(addRow) addRow.addEventListener("click", async ()=>{
       const list = listaComponentes(recipe.id);
       if(!list.length){ toast("Primero agrega al menos un insumo"); return; }
-      const items = (recipe.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+      const items = (recipe.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:n(it.cantidad)}));
       items.push(Object.assign({cantidad:0}, refToItemFields(list[0].ref)));
       try{ await api.recipes.update(recipe.id, {items}); await refreshAndRender(); }
       catch(e){ toast(e.message); }
@@ -1110,7 +1110,7 @@
         const i = parseInt(itemRow.dataset.vi,10);
         itemRow.querySelectorAll("[data-vif]").forEach(inp=>{
           inp.addEventListener("change", async ()=>{
-            const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+            const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:n(it.cantidad)}));
             const f = inp.dataset.vif;
             if(f==="ref"){
               items[i] = Object.assign({}, items[i], refToItemFields(inp.value));
@@ -1123,7 +1123,7 @@
         });
         const delItemBtn = itemRow.querySelector("[data-delvariantitem]");
         if(delItemBtn) delItemBtn.addEventListener("click", async ()=>{
-          const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+          const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:n(it.cantidad)}));
           items.splice(i,1);
           try{ await api.variantes.update(variantId, {items}); await refreshAndRender(); }
           catch(e){ toast(e.message); }
@@ -1134,7 +1134,7 @@
       if(addItemBtn) addItemBtn.addEventListener("click", async ()=>{
         const list = listaComponentes(recipe.id);
         if(!list.length){ toast("Primero agrega al menos un insumo"); return; }
-        const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:it.cantidad}));
+        const items = (variant.items||[]).map(it=>({insumoId:it.insumoId, componentRecipeId:it.componentRecipeId, cantidad:n(it.cantidad)}));
         items.push(Object.assign({cantidad:0}, refToItemFields(list[0].ref)));
         try{ await api.variantes.update(variantId, {items}); await refreshAndRender(); }
         catch(e){ toast(e.message); }
