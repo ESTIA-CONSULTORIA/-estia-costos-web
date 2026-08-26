@@ -491,6 +491,7 @@
       remove: (id) => apiFetch('/users/' + id, {method:'DELETE'}),
     },
     variantes: {
+      batch: (recipeIds) => apiFetch('/recipes/variantes-batch?ids=' + recipeIds.join(',')),
       create: (recipeId, dto) => apiFetch('/recipes/' + recipeId + '/variantes', {method:'POST', body: JSON.stringify(dto)}),
       update: (variantId, dto) => apiFetch('/recipes/variantes/' + variantId, {method:'PUT', body: JSON.stringify(dto)}),
       remove: (variantId) => apiFetch('/recipes/variantes/' + variantId, {method:'DELETE'}),
@@ -700,6 +701,15 @@
     const [insumos, recipes, compras, justificados, departamentos] = await Promise.all([
       api.insumos.list(), api.recipes.list(), api.compras.list(), api.justificados.list(), api.departamentos.list()
     ]);
+    // Las variantes se traen aparte, en un solo lote (no mezcladas con la consulta
+    // principal de recetas) — combinarlas en una sola consulta causó un error real
+    // en producción con datos grandes, así que se separan a propósito.
+    if(recipes.length){
+      const variantes = await api.variantes.batch(recipes.map(r=>r.id));
+      const porReceta = {};
+      variantes.forEach(v=>{ (porReceta[v.recipeId] = porReceta[v.recipeId]||[]).push(v); });
+      recipes.forEach(r=>{ r.variantes = porReceta[r.id] || []; });
+    }
     state = {insumos, recipes, compras, justificados, departamentos};
   }
 
