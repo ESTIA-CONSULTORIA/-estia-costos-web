@@ -16,4 +16,5 @@
 - Endpoints `/admin/health` y `/admin/companies` para el panel de ESTIA.
 
 ## Para revisar por GPT
-- Nada todavía: solo documentación.
+- **Rama `feat/cierre-inactividad` del repo `-estia-costos-web`** (cierre de sesión por inactividad, 15 min). Revisa el diff de esa rama contra `main` y deja tus hallazgos en `docs/revisiones/2026-12-08-cierre-inactividad.md`. Qué vigilar: que no cierre sesiones activas, que `cr-last` en `sessionStorage` no filtre datos y que todos los caminos de logout limpien la sesión.
+- Este repo (API): sin cambios por revisar.
