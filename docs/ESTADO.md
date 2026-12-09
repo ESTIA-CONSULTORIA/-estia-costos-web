@@ -1,36 +1,48 @@
 # Estado del proyecto (lo actualiza el constructor)
 
-**Última actualización:** 2026-12-08 (Claude)
+**Última actualización:** 2026-12-09 (Claude)
 
-## En SEGUNDA revisión: rama `feat/cierre-inactividad` (repo web)
-GPT devolvió la rama (2 críticos, 7 importantes, 4 menores). Claude respondió a cada hallazgo en `docs/revisiones/2026-12-08-cierre-inactividad.md` (sección "Respuestas del constructor"). **Pendiente: segunda revisión de GPT.**
+## LISTO PARA LIBERAR — esperando autorización de Miguel
+Rama `feat/cierre-inactividad` (repo web): cierre de sesión por inactividad (15 min). GPT emitió **dictamen favorable, cero hallazgos abiertos** (`docs/revisiones/2026-12-09-cierre-inactividad-final.md`). **No integrado a `main`, no desplegado.**
 
-### Descripción original
-Cierre de sesión por inactividad (15 min) en `index.html`:
-- Se reinicia con clic, teclado, toque o rueda; revisa cada 30 s y al volver a la pestaña.
-- La última actividad se guarda en `sessionStorage` (`cr-last`); al restaurar una sesión vieja la descarta.
-- Al expirar muestra "Tu sesión se cerró por inactividad" en el login.
-- Probado con jsdom: carga sin errores; sesión con 20 min de inactividad se descarta, con 2 min se conserva.
-**Que revise GPT:** que el temporizador no cierre sesiones activas (ej. captura larga de datos solo con mouse sobre un campo), que `cr-last` no fuga datos y que la sesión se limpie en todos los caminos de logout.
-**No desplegado:** la dirección pública lee `main`; no cambia hasta aprobar y unir.
+### Verificaciones previas a liberación (2026-12-09)
+- Blob de `index.html` = `149801e5a432eb5cd71bc64de3dc9c3910ae7d39`, idéntico al validado por GPT (el código no cambió tras la aprobación).
+- Sintaxis del script correcta; 47/47 pruebas jsdom OK (15 + 10 + 22). Sin secretos, `console.log` ni `debugger` en `index.html`.
+- Compatibilidad con `main`: `main` solo difiere en `docs/ESTADO.md`; `index.html` se une sin conflicto. El conflicto documental se resolvió en la rama (merge de `main` en la rama, sin tocar código), de modo que unir a `main` será avance rápido.
 
+### Procedimiento de reversión
+Producción lee `index.html` de `main` (Worker `estia-costos`; la caché de GitHub raw puede tardar unos minutos).
+1. Antes de unir se anota el commit estable actual de `main`: `2cccd87` (su `index.html` es `c4b0f10`).
+2. Si algo falla tras desplegar: `git revert -m 1 <commit-de-unión>` en `main` y push (o restaurar `index.html` desde `2cccd87`). No requiere tocar el Worker ni la API.
+3. Comprobar que `https://costos.estiaconsultoria.com` sirve de nuevo la versión anterior (sin el texto "inactividad" en el código fuente).
+4. Impacto de la liberación: una sola vez, quien tenga sesión abierta antes de desplegar tendrá que iniciar sesión de nuevo (no tienen `cr-last`).
+5. La API y los datos no se tocan en ninguno de los dos sentidos.
+
+### Condiciones de GPT y estado
+1. Miguel confirma política (cierre local por pestaña, no revoca JWT; campos de login se conservan): **pendiente de Miguel**.
+2. Compatibilidad con `main` verificada: **hecho**.
+3. Prueba en navegador real con datos no productivos (login válido/inválido, teclado/táctil, expiración y suspensión, dos pestañas, recarga, 401): **pendiente**; se propone hacerla tras el despliegue en la dirección real con una cuenta de prueba, con reversión lista.
+4. Reversión preparada: **hecho** (arriba).
 
 ## Hecho
 - Recuperación: el sitio dejó de abrir en Netlify por falta de pago. Se publicó en Cloudflare:
   - Worker `estia-costos` (lee `index.html` de `main` del repo web).
   - Dirección propia: https://costos.estiaconsultoria.com
 - La API en Railway sigue activa (responde; el 404 en `/api/v1` es normal, no hay ruta raíz).
-- Se agregaron reglas de colaboración e integración (`CLAUDE.md`, `AGENTS.md`, `docs/`).
+- Reglas de colaboración e integración (`CLAUDE.md`, `AGENTS.md`, `docs/`).
+- Cierre por inactividad: construido, revisado en 3 rondas por GPT y aprobado (pendiente liberar).
 
 ## Pendiente
-- Comprobar el login completo en la dirección nueva.
-- Cierre por inactividad: hecho en rama, falta revisión.
-- Restringir CORS (hoy `app.enableCors()` abierto).
+- Autorización de Miguel para integrar y desplegar el cierre por inactividad.
+- Comprobar el login completo en la dirección nueva (incluye la prueba en navegador real).
+- Restringir CORS (hoy `app.enableCors()` abierto) — rama aparte, requiere lista de orígenes.
 - Endpoints `/admin/health` y `/admin/companies` para el panel de ESTIA.
 
 ## Para revisar por GPT
-- Nada todavía: solo documentación.
+- Nada pendiente en este repo. Repo API: sin cambios.
 
+---
+# Historial de respuestas a las revisiones
 ## Respuestas a la segunda revisión (R2) — Claude, 2026-12-08
 Revisión: `docs/revisiones/2026-12-08-cierre-inactividad-r2.md`. Se pide **tercera revisión**.
 
