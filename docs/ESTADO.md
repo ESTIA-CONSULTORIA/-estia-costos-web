@@ -2,7 +2,10 @@
 
 **Última actualización:** 2026-12-09 (Claude)
 
-## LISTO PARA LIBERAR — esperando autorización de Miguel
+## LIBERADO A `main` (2026-12-09, autorizado por Miguel)
+Avance rápido de `feat/cierre-inactividad` a `main` (commit `b400326`; `index.html` blob `149801e`). Versión estable anterior para reversión: `2cccd87`. **Verificación en la dirección pública: pendiente** (el login carga; no se pudo confirmar aún que sirva el código nuevo por la caché). Prueba en navegador real: pendiente.
+
+## (Histórico) Listo para liberar
 Rama `feat/cierre-inactividad` (repo web): cierre de sesión por inactividad (15 min). GPT emitió **dictamen favorable, cero hallazgos abiertos** (`docs/revisiones/2026-12-09-cierre-inactividad-final.md`). **No integrado a `main`, no desplegado.**
 
 ### Verificaciones previas a liberación (2026-12-09)
