@@ -415,6 +415,7 @@
     sessionTimers.add(id);
     return id;
   }
+  function cancelSessionTimeout(id){ if(id){ clearTimeout(id); sessionTimers.delete(id); } }
   function endSession(){
     sessionGen++;
     if(sessionAbort){ try{ sessionAbort.abort(); }catch(e){} sessionAbort = null; }
@@ -469,8 +470,9 @@
     }
     if(!isLogin && gen !== sessionGen) throw staleError();     // respuesta de una sesión anterior: se descarta
     if(res.status === 401 && token){
-      doLogout();
-      throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
+      doLogout();   // solo llega aquí la sesión vigente (la generación ya se comprobó arriba)
+      showLoginError('Tu sesión expiró. Vuelve a iniciar sesión.');
+      throw staleError();
     }
     let data = null;
     try{ data = await res.json(); }catch(e){ /* respuesta vacía, ok para DELETE */ }
@@ -559,7 +561,7 @@
   function readStoredActivity(){
     try{
       const v = Number(sessionStorage.getItem('cr-last'));
-      if(Number.isFinite(v) && v > 0 && v <= Date.now() + 5000) return v;
+      if(Number.isFinite(v) && v > 0 && v <= Date.now()) return v;
     }catch(e){}
     return null; // ausente, corrupto o con fecha futura
   }
@@ -570,20 +572,31 @@
     return wall >= IDLE_MS || mono >= IDLE_MS;
   }
 
+  function showLoginError(msg){
+    const errEl = document.getElementById('cr-login-error');
+    if(errEl){ errEl.textContent = msg; errEl.classList.add('show'); }
+  }
+
   function expireSession(){
     doLogout();
-    const errEl = document.getElementById('cr-login-error');
-    if(errEl){ errEl.textContent = 'Tu sesión se cerró por inactividad. Vuelve a iniciar sesión.'; errEl.classList.add('show'); }
+    showLoginError('Tu sesión se cerró por inactividad. Vuelve a iniciar sesión.');
   }
 
   function markActivity(e){
     if(!authToken) return;                          // sin sesión no se registra nada
     if(e && e.isTrusted === false) return;          // clics o eventos sintéticos no cuentan
-    if(idleExpired()){ expireSession(); return; }   // vencida: no se renueva
+    if(idleExpired()){
+      // El evento que descubre el vencimiento no debe llegar a los manejadores de la pantalla anterior.
+      if(e && e.cancelable){ try{ e.preventDefault(); }catch(err){} }
+      if(e && e.stopImmediatePropagation) e.stopImmediatePropagation();
+      expireSession();
+      return;
+    }
+    const mono = (typeof performance !== 'undefined') ? performance.now() : 0;
+    if(mono - lastActivityMono < 1000) return;      // limitador con reloj monotónico (inmune a cambios de hora)
     const now = Date.now();
-    if(now - lastActivity < 1000) return;
     lastActivity = now;
-    lastActivityMono = (typeof performance !== 'undefined') ? performance.now() : 0;
+    lastActivityMono = mono;
     try{ sessionStorage.setItem('cr-last', String(now)); }catch(err){}
   }
 
@@ -597,7 +610,7 @@
     lastActivityMono = (typeof performance !== 'undefined') ? performance.now() - (Date.now() - ts) : 0;
     try{ sessionStorage.setItem('cr-last', String(ts)); }catch(e){}
     if(!idleListening){
-      ['pointerdown','keydown','input','change','click','touchstart','wheel'].forEach(ev => window.addEventListener(ev, markActivity, {passive:true, capture:true}));
+      ['pointerdown','keydown','input','change','click','touchstart','wheel'].forEach(ev => window.addEventListener(ev, markActivity, {passive:false, capture:true}));
       document.addEventListener('visibilitychange', () => { if(!document.hidden) checkIdle(); });
       idleListening = true;
     }
@@ -625,6 +638,7 @@
     try{
       const t = sessionStorage.getItem('cr-token');
       const b = sessionStorage.getItem('cr-api-base');
+      if(!t || !b){ clearSession(); return false; }   // registro incompleto: se limpia
       if(t && b){
         const last = readStoredActivity();
         // Sin actividad registrada válida o ya vencida: no se restaura (opción segura).
@@ -657,6 +671,8 @@
     closeCsvModal();
     ['cr-content','cr-tabs','cr-user-badge'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
     const note = document.getElementById('cr-save-note'); if(note) note.textContent = '\u00a0';
+    clearTimeout(toast._timer);
+    const t = document.getElementById('cr-toast'); if(t){ t.classList.remove('show'); t.textContent = ''; }
   }
 
   function doLogout(){
@@ -844,8 +860,9 @@
       await loadAllData();
       if(gen !== sessionGen) return;
       renderContent();
-      if(note){ note.textContent = 'Al día'; setTimeout(()=>{ if(note) note.textContent = '\u00a0'; }, 1200); }
+      if(note){ note.textContent = 'Al día'; sessionTimeout(()=>{ note.textContent = '\u00a0'; }, 1200); }
     }catch(e){
+      if(gen !== sessionGen || (e && e.stale)) return;   // error de una sesión que ya no existe
       toast(e.message || 'No se pudo actualizar');
       if(note) note.textContent = '\u00a0';
     }
@@ -948,7 +965,7 @@
       tr.querySelectorAll("[data-f]").forEach(inp=>{
         let debounceTimer;
         inp.addEventListener("input", ()=>{
-          clearTimeout(debounceTimer);
+          cancelSessionTimeout(debounceTimer);
           debounceTimer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = (f==="precioCompra"||f==="cantidadPresentacion"||f==="merma") ? n(inp.value) : inp.value;
@@ -1142,7 +1159,7 @@
     cardEl.querySelectorAll(":scope > .cr-card-head [data-f]").forEach(inp=>{
       let timer;
       inp.addEventListener("input", ()=>{
-        clearTimeout(timer);
+        cancelSessionTimeout(timer);
         timer = sessionTimeout(async ()=>{
           const f = inp.dataset.f;
           const val = (f==="rendimiento"||f==="porciones") ? Math.max(0.001,n(inp.value)) : inp.value;
@@ -1154,7 +1171,7 @@
     cardEl.querySelectorAll(".cr-ticket [data-f]").forEach(inp=>{
       let timer;
       inp.addEventListener("input", ()=>{
-        clearTimeout(timer);
+        cancelSessionTimeout(timer);
         timer = sessionTimeout(async ()=>{
           try{ await api.recipes.update(recipe.id, {[inp.dataset.f]: n(inp.value)}); await refreshAndRender(); }
           catch(e){ toast(e.message); }
@@ -1214,7 +1231,7 @@
       row.querySelectorAll("[data-vf]").forEach(inp=>{
         let timer;
         inp.addEventListener("input", ()=>{
-          clearTimeout(timer);
+          cancelSessionTimeout(timer);
           timer = sessionTimeout(async ()=>{
             const f = inp.dataset.vf;
             const val = f==="precioFinal" ? n(inp.value) : inp.value;
@@ -1524,7 +1541,7 @@
         let timer;
         const evt = inp.type==='date' ? 'change' : 'input';
         inp.addEventListener(evt, ()=>{
-          clearTimeout(timer);
+          cancelSessionTimeout(timer);
           timer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = (f==="nombre"||f==="periodoInicio"||f==="periodoFin") ? inp.value : Math.max(0,n(inp.value));
@@ -1555,7 +1572,7 @@
         let timer;
         const evt = (inp.tagName==='SELECT' || inp.type==='date') ? 'change' : 'input';
         inp.addEventListener(evt, ()=>{
-          clearTimeout(timer);
+          cancelSessionTimeout(timer);
           timer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = f==="importe" ? n(inp.value) : (inp.value || null);
@@ -1582,7 +1599,7 @@
         let timer;
         const evt = inp.tagName==='SELECT' ? 'change' : 'input';
         inp.addEventListener(evt, ()=>{
-          clearTimeout(timer);
+          cancelSessionTimeout(timer);
           timer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = f==="importe" ? n(inp.value) : inp.value;
@@ -1839,9 +1856,11 @@
     ["cr-csv-preview","cr-csv-summary"].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ""; });
     const pw = document.getElementById("cr-csv-preview-wrap"); if(pw) pw.style.display = "none";
     const cb = document.getElementById("cr-csv-confirm"); if(cb) cb.style.display = "none";
+    const dt = document.getElementById("cr-csv-drop-text"); if(dt) dt.textContent = "📄 Haz clic para elegir tu archivo .csv";
   }
 
   function handleCsvFile(file){
+    if(!authToken || !csvContext) return;
     const cfg = CSV_CONFIGS[csvContext.tipo];
     const reader = new FileReader();
     csvReader = reader;
@@ -1865,10 +1884,12 @@
 
   function initCsvModal(){
     document.getElementById("cr-csv-file").addEventListener("change", (e)=>{
+      if(!authToken || !csvContext) return;
       if(e.target.files && e.target.files[0]) handleCsvFile(e.target.files[0]);
     });
     document.getElementById("cr-csv-cancel").addEventListener("click", closeCsvModal);
     document.getElementById("cr-csv-template").addEventListener("click", ()=>{
+      if(!authToken || !csvContext) return;
       const cfg = CSV_CONFIGS[csvContext.tipo];
       const blob = new Blob([cfg.plantilla], {type:"text/csv"});
       const url = URL.createObjectURL(blob);
@@ -1876,7 +1897,7 @@
       document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
     });
     document.getElementById("cr-csv-confirm").addEventListener("click", async ()=>{
-      if(!csvContext || !csvContext.parsedRows || !csvContext.parsedRows.length) return;
+      if(!authToken || !csvContext || !csvContext.parsedRows || !csvContext.parsedRows.length) return;
       const cfg = CSV_CONFIGS[csvContext.tipo];
       const rows = csvContext.parsedRows;
       const gen = sessionGen;
@@ -1967,8 +1988,9 @@
       const id = tr.dataset.id;
       const roleSelect = tr.querySelector('[data-f=roleCode]');
       roleSelect.addEventListener('change', async ()=>{
+        const gen = sessionGen;
         try{ await api.users.update(id, {roleCode: roleSelect.value}); toast('Rol actualizado'); }
-        catch(e){ toast(e.message); renderUsuariosTab(); }
+        catch(e){ if(gen !== sessionGen || (e && e.stale)) return; toast(e.message); renderUsuariosTab(); }
       });
       const toggleBtn = tr.querySelector('[data-toggle]');
       toggleBtn.addEventListener('click', async ()=>{
@@ -1991,13 +2013,18 @@
   }
 
   async function renderUsuariosTab(){
+    if(!authToken) return;
+    const gen = sessionGen;
+    const vigente = () => gen === sessionGen && authToken && activeTab === 'usuarios';
     const el = document.getElementById('cr-content');
     el.innerHTML = '<div class="cr-panel"><h2>Usuarios</h2><p class="cr-desc">Cargando…</p></div>';
     try{
       const list = await api.users.list();
+      if(!vigente()) return;
       el.innerHTML = renderUsuarios(list);
       bindUsuarios();
     }catch(e){
+      if(!vigente() || (e && e.stale)) return;
       el.innerHTML = `<div class="cr-panel"><h2>Usuarios</h2><p class="cr-desc">${esc(e.message)}</p></div>`;
     }
   }

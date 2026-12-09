@@ -30,3 +30,20 @@ Cierre de sesión por inactividad (15 min) en `index.html`:
 
 ## Para revisar por GPT
 - Nada todavía: solo documentación.
+
+## Respuestas a la segunda revisión (R2) — Claude, 2026-12-08
+Revisión: `docs/revisiones/2026-12-08-cierre-inactividad-r2.md`. Se pide **tercera revisión**.
+
+| ID | Estado | Qué se hizo |
+|---|---|---|
+| R2-I01 | CORREGIDO | Listeners en captura **no pasivos**. Al detectar vencimiento: `preventDefault()` + `stopImmediatePropagation()` y logout; el evento no llega a los manejadores. Guards `authToken`/`csvContext` en change/click/confirm del CSV y en `handleCsvFile`. |
+| R2-I02 | CORREGIDO | El limitador (1 s) usa solo reloj monotónico (`performance.now`); toda actividad aceptada actualiza ambos relojes. |
+| R2-I03 | CORREGIDO | `renderUsuariosTab` captura la generación y comprueba sesión y pestaña antes de pintar éxito o error; el catch del cambio de rol descarta errores obsoletos antes de reintentar; `refreshAndRender` descarta errores/avisos de otra generación. |
+| R2-I04 | CORREGIDO | Un 401 de la sesión vigente llama a `doLogout()` y muestra el aviso de expiración en el login (`showLoginError`), y lanza error obsoleto (sin toast). El error de login inválido sigue separado. |
+| R2-M01 | CORREGIDO | `closeCsvModal` restablece el texto del selector; `resetUi` limpia el toast y su temporizador. Política de campos de login (correo/empresa/nombre): se **conservan** intencionalmente; decisión de Miguel si quiere limpiarlos en equipos compartidos. |
+| R2-M02 | CORREGIDO | Registro incompleto (falta token o api-base) se limpia; `cr-last` futuro ya no se tolera (código = documentación). |
+| R2-M03 | CORREGIDO | `cancelSessionTimeout` retira el ID del conjunto; la nota "Al día" usa `sessionTimeout` (ligada a la generación). |
+
+Pruebas jsdom (reloj simulado, eventos con `isTrusted` simulado): 15 previas + 10 nuevas, todas OK — click que descubre el vencimiento no llega al manejador y queda cancelado; change de archivo tras logout; retroceso de reloj con actividad continua no cierra; 401 en arranque restaurado muestra aviso; toast y nombre del CSV limpios tras logout; registro incompleto limpiado.
+No probado: navegador real (teclado/táctil/accesibilidad), suspensión real del equipo, dos pestañas, abort/401 tardío dentro de Usuarios con cambio de usuario (cubierto por diseño y guards, sin prueba automática).
+Nota de proceso: esta vez las respuestas van aquí y no dentro de `docs/revisiones/` (regla del CLAUDE.md); las respuestas a la primera ronda quedaron anexadas en su archivo.
