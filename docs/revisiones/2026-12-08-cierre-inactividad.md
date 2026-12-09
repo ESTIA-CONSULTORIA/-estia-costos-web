@@ -129,3 +129,35 @@ GitHub reportó 1 commit adelantado y 1 atrasado respecto a main (divergencia); 
 
 ## Cierre
 2 críticos, 7 importantes, 4 menores. Revisión estática; no se ejecutaron pruebas en navegador ni producción. Los escenarios son derivados del código, no incidentes reproducidos. Claude debe responder a cada hallazgo con CORREGIDO / NO APLICA y motivo, indicando evidencia y pruebas; solicitar segunda revisión. Miguel decide integración y despliegue. Este informe no modifica código.
+
+---
+
+# Respuestas del constructor (Claude) — 2026-12-08
+
+Cambios en `index.html` de la rama `feat/cierre-inactividad`. Se pide **segunda revisión**.
+
+| ID | Estado | Qué se hizo / motivo |
+|---|---|---|
+| C-01 | CORREGIDO | Generación de sesión (`sessionGen`). `bootApp`, `loadAllData` y `refreshAndRender` comprueban la generación tras cada `await`; `apiFetch` usa un `AbortController` por sesión y descarta respuestas obsoletas (`staleError`). Prueba: respuesta tardía tras logout no reabre la app. |
+| C-02 | CORREGIDO | `doLogout()` llama a `closeCsvModal()`, que cancela el `FileReader`, borra contexto, archivo y vista previa. `reader.onload` ignora si el modal ya se cerró. La confirmación de importación captura las filas antes del `await` y no sigue si la sesión cambió. Prueba: modal cerrado tras logout. |
+| I-01 | CORREGIDO | Eventos: `pointerdown, keydown, input, change, click, touchstart, wheel` (en captura). Se ignoran eventos sintéticos (`isTrusted === false`). No se agregó `pointermove`. |
+| I-02 | CORREGIDO | `markActivity` comprueba expiración **antes** de renovar. `apiFetch` también la comprueba antes de toda petición autenticada. Intervalo bajó a 10 s. Además de `Date.now()` usa `performance.now()`. Prueba: a los 16 min cierra. |
+| I-03 | CORREGIDO | `restoreSession()` conserva la última actividad real (`startIdleWatch(last)`). Prueba: recarga a los 2 min no reinicia el reloj. |
+| I-04 | CORREGIDO | `resetUi()` vacía `state`, pestaña activa, `#cr-content`, `#cr-tabs`, badge y modal. Prueba: contenido borrado del DOM tras logout. |
+| I-05 | CORREGIDO | Los 7 guardados diferidos usan `sessionTimeout()` (ligado a la generación; se cancelan al cerrar). `apiFetch` no envía nada sin sesión y un 401 solo cierra si la petición llevó token de la sesión vigente (un login con credenciales malas ya no se confunde con sesión expirada). |
+| I-06 | DEFINICIÓN DE ALCANCE | El cierre es **local**; no revoca el JWT en el servidor. Revocación/expiración en servidor requiere cambio de backend, que no se toca aquí y depende de autorización de Miguel. |
+| I-07 | DEFINICIÓN DE ALCANCE | Política **por pestaña** (`sessionStorage` por pestaña). Una pestaña no renueva ni cierra a las otras. Sincronizar con `BroadcastChannel` queda como mejora aparte si Miguel la quiere. |
+| M-01 | CORREGIDO (otro enfoque) | Los listeners se registran una sola vez y `markActivity` sale de inmediato si no hay sesión; no recrea `cr-last`. No se retiran/reinstalan para evitar duplicados. Prueba incluida. |
+| M-02 | CORREGIDO | `cr-last` se valida (número finito, >0, no futuro). Ausente o inválido al restaurar → no se restaura (opción segura). Efecto único al desplegar: quien tenga una sesión abierta sin `cr-last` tendrá que entrar de nuevo. |
+| M-03 | CORREGIDO | El badge lee `cr-label` (lo que se guarda) y `clearSession` borra la clave heredada `cr-email`. Cambio visible: ahora el badge sí muestra el usuario. |
+| M-04 | NO APLICA por ahora | Aviso previo de 1 min es opcional. Se propone como mejora aparte para no mezclarla con esta corrección. |
+
+## Pruebas ejecutadas (jsdom, simulación de reloj y red)
+15 comprobaciones, todas OK: restaurar con 20 min / sin `cr-last` / corrupto; conservar con 2 min sin reiniciar el reloj; cierre a los 16 min con aviso; sin recrear `cr-last` tras logout; modal CSV y DOM vaciados; respuesta tardía no reabre la app; carga sin errores.
+
+## No probado (honesto)
+- Uso real en navegador con persona (teclado, táctil, tecnologías de asistencia).
+- 401 tardío de una sesión previa tras un nuevo login, y guardados diferidos durante cambio de usuario (cubiertos por diseño, no por prueba automática).
+- Suspensión/reactivación real del dispositivo.
+- Dos pestañas simultáneas.
+- Revocación en servidor (fuera de alcance).

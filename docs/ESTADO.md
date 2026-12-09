@@ -2,7 +2,10 @@
 
 **Última actualización:** 2026-12-08 (Claude)
 
-## En revisión: rama `feat/cierre-inactividad` (repo web)
+## En SEGUNDA revisión: rama `feat/cierre-inactividad` (repo web)
+GPT devolvió la rama (2 críticos, 7 importantes, 4 menores). Claude respondió a cada hallazgo en `docs/revisiones/2026-12-08-cierre-inactividad.md` (sección "Respuestas del constructor"). **Pendiente: segunda revisión de GPT.**
+
+### Descripción original
 Cierre de sesión por inactividad (15 min) en `index.html`:
 - Se reinicia con clic, teclado, toque o rueda; revisa cada 30 s y al volver a la pestaña.
 - La última actividad se guarda en `sessionStorage` (`cr-last`); al restaurar una sesión vieja la descarta.

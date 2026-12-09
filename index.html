@@ -403,6 +403,29 @@
 
   let authToken = null;
 
+  // Generación de sesión: cada login o cierre la incrementa. Toda petición, temporizador
+  // o lectura de archivo queda ligado a la generación en que nació; si cambió, se descarta.
+  let sessionGen = 0;
+  let sessionAbort = null;
+  const sessionTimers = new Set();
+  function staleError(){ const e = new Error(''); e.stale = true; return e; }
+  function sessionTimeout(fn, ms){
+    const gen = sessionGen;
+    const id = setTimeout(()=>{ sessionTimers.delete(id); if(gen === sessionGen && authToken) fn(); }, ms);
+    sessionTimers.add(id);
+    return id;
+  }
+  function endSession(){
+    sessionGen++;
+    if(sessionAbort){ try{ sessionAbort.abort(); }catch(e){} sessionAbort = null; }
+    sessionTimers.forEach(id => clearTimeout(id));
+    sessionTimers.clear();
+  }
+  function startSession(){
+    endSession();
+    sessionAbort = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  }
+
   function esc(s){ return (s||"").toString().replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
   function n(v){ const x = parseFloat(v); return isNaN(x) ? 0 : x; }
   function money(v){
@@ -416,7 +439,7 @@
 
   function toast(msg){
     const t = document.getElementById("cr-toast");
-    if(!t) return;
+    if(!t || !msg) return;
     t.textContent = msg;
     t.classList.add("show");
     clearTimeout(toast._timer);
@@ -425,21 +448,33 @@
 
   // ---------- Cliente API ----------
   async function apiFetch(path, options={}){
+    const isLogin = path.indexOf('/auth/login') === 0;
+    if(!isLogin){
+      if(!authToken) throw staleError();                       // sin sesión válida no sale ninguna petición
+      if(idleExpired()){ expireSession(); throw staleError(); } // sesión vencida: no se ejecuta la acción protegida
+    }
+    const gen = sessionGen;
+    const token = authToken;
     const headers = Object.assign({}, options.headers || {});
     if(options.body) headers['Content-Type'] = 'application/json';
-    if(authToken) headers['Authorization'] = 'Bearer ' + authToken;
+    if(token) headers['Authorization'] = 'Bearer ' + token;
+    const init = Object.assign({}, options, {headers});
+    if(!isLogin && sessionAbort) init.signal = sessionAbort.signal;
     let res;
     try{
-      res = await fetch(API_BASE + path, Object.assign({}, options, {headers}));
+      res = await fetch(API_BASE + path, init);
     }catch(e){
+      if(!isLogin && (gen !== sessionGen || (e && e.name === 'AbortError'))) throw staleError();
       throw new Error('No se pudo conectar con el servidor (' + API_BASE + '). Revisa tu conexión o la dirección del servidor.');
     }
-    if(res.status === 401){
+    if(!isLogin && gen !== sessionGen) throw staleError();     // respuesta de una sesión anterior: se descarta
+    if(res.status === 401 && token){
       doLogout();
       throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
     }
     let data = null;
     try{ data = await res.json(); }catch(e){ /* respuesta vacía, ok para DELETE */ }
+    if(!isLogin && gen !== sessionGen) throw staleError();
     if(!res.ok){
       const msg = (data && (data.message || data.error)) || ('Error ' + res.status);
       throw new Error(Array.isArray(msg) ? msg.join(', ') : msg);
@@ -513,43 +548,61 @@
   }
 
   // ---------- Cierre de sesión por inactividad ----------
+  // Alcance (decidido): el control es local y POR PESTAÑA (sessionStorage es independiente
+  // por pestaña). No revoca el JWT en el servidor; eso sería un cambio de backend aparte.
   const IDLE_MS = 15 * 60 * 1000;   // 15 minutos sin actividad
   let idleTimer = null;
   let idleListening = false;
   let lastActivity = Date.now();
+  let lastActivityMono = (typeof performance !== 'undefined') ? performance.now() : 0;
 
-  function markActivity(){
-    const now = Date.now();
-    if(now - lastActivity < 1000) return; // no escribir en cada movimiento
-    lastActivity = now;
-    try{ sessionStorage.setItem('cr-last', String(now)); }catch(e){}
+  function readStoredActivity(){
+    try{
+      const v = Number(sessionStorage.getItem('cr-last'));
+      if(Number.isFinite(v) && v > 0 && v <= Date.now() + 5000) return v;
+    }catch(e){}
+    return null; // ausente, corrupto o con fecha futura
   }
 
   function idleExpired(){
-    let last = lastActivity;
-    try{ const v = parseInt(sessionStorage.getItem('cr-last') || '', 10); if(v) last = Math.max(last, v); }catch(e){}
-    return Date.now() - last >= IDLE_MS;
+    const wall = Date.now() - lastActivity;
+    const mono = (typeof performance !== 'undefined') ? (performance.now() - lastActivityMono) : 0;
+    return wall >= IDLE_MS || mono >= IDLE_MS;
+  }
+
+  function expireSession(){
+    doLogout();
+    const errEl = document.getElementById('cr-login-error');
+    if(errEl){ errEl.textContent = 'Tu sesión se cerró por inactividad. Vuelve a iniciar sesión.'; errEl.classList.add('show'); }
+  }
+
+  function markActivity(e){
+    if(!authToken) return;                          // sin sesión no se registra nada
+    if(e && e.isTrusted === false) return;          // clics o eventos sintéticos no cuentan
+    if(idleExpired()){ expireSession(); return; }   // vencida: no se renueva
+    const now = Date.now();
+    if(now - lastActivity < 1000) return;
+    lastActivity = now;
+    lastActivityMono = (typeof performance !== 'undefined') ? performance.now() : 0;
+    try{ sessionStorage.setItem('cr-last', String(now)); }catch(err){}
   }
 
   function checkIdle(){
-    if(!authToken) return;
-    if(idleExpired()){
-      doLogout();
-      const errEl = document.getElementById('cr-login-error');
-      if(errEl){ errEl.textContent = 'Tu sesión se cerró por inactividad. Vuelve a iniciar sesión.'; errEl.classList.add('show'); }
-    }
+    if(authToken && idleExpired()) expireSession();
   }
 
-  function startIdleWatch(){
-    lastActivity = Date.now();
-    try{ sessionStorage.setItem('cr-last', String(lastActivity)); }catch(e){}
+  function startIdleWatch(initialTs){
+    const ts = initialTs || Date.now();
+    lastActivity = ts;
+    lastActivityMono = (typeof performance !== 'undefined') ? performance.now() - (Date.now() - ts) : 0;
+    try{ sessionStorage.setItem('cr-last', String(ts)); }catch(e){}
     if(!idleListening){
-      ['pointerdown','keydown','touchstart','wheel'].forEach(ev => window.addEventListener(ev, markActivity, {passive:true}));
+      ['pointerdown','keydown','input','change','click','touchstart','wheel'].forEach(ev => window.addEventListener(ev, markActivity, {passive:true, capture:true}));
       document.addEventListener('visibilitychange', () => { if(!document.hidden) checkIdle(); });
       idleListening = true;
     }
     if(idleTimer) clearInterval(idleTimer);
-    idleTimer = setInterval(checkIdle, 30000);
+    idleTimer = setInterval(checkIdle, 10000);
   }
 
   function stopIdleWatch(){
@@ -557,6 +610,7 @@
   }
 
   function saveSession(token, apiBase, label){
+    startSession();
     authToken = token;
     API_BASE = apiBase;
     try{
@@ -572,10 +626,12 @@
       const t = sessionStorage.getItem('cr-token');
       const b = sessionStorage.getItem('cr-api-base');
       if(t && b){
+        const last = readStoredActivity();
+        // Sin actividad registrada válida o ya vencida: no se restaura (opción segura).
+        if(!last || Date.now() - last >= IDLE_MS){ clearSession(); return false; }
+        startSession();
         authToken = t; API_BASE = b;
-        const last = parseInt(sessionStorage.getItem('cr-last') || '', 10);
-        if(last && Date.now() - last >= IDLE_MS){ clearSession(); return false; }
-        startIdleWatch();
+        startIdleWatch(last);   // se conserva la actividad real; la recarga no concede tiempo nuevo
         return true;
       }
     }catch(e){}
@@ -589,12 +645,24 @@
       sessionStorage.removeItem('cr-api-base');
       sessionStorage.removeItem('cr-label');
       sessionStorage.removeItem('cr-last');
+      sessionStorage.removeItem('cr-email'); // clave heredada
     }catch(e){}
     stopIdleWatch();
   }
 
+  // Deja la interfaz y la memoria sin datos del negocio.
+  function resetUi(){
+    state = { insumos:[], recipes:[], compras:[], justificados:[], departamentos:[] };
+    activeTab = "dashboard";
+    closeCsvModal();
+    ['cr-content','cr-tabs','cr-user-badge'].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ''; });
+    const note = document.getElementById('cr-save-note'); if(note) note.textContent = '\u00a0';
+  }
+
   function doLogout(){
+    endSession();      // invalida peticiones, temporizadores y lecturas pendientes de esta sesión
     clearSession();
+    resetUi();
     document.getElementById('costeo-root').classList.add('cr-app-hidden');
     document.getElementById('cr-loading-screen').classList.add('cr-app-hidden');
     document.getElementById('cr-login-screen').classList.remove('cr-app-hidden');
@@ -751,6 +819,7 @@
 
   // ---------- Carga de datos ----------
   async function loadAllData(){
+    const gen = sessionGen;
     const [insumos, recipes, compras, justificados, departamentos] = await Promise.all([
       api.insumos.list(), api.recipes.list(), api.compras.list(), api.justificados.list(), api.departamentos.list()
     ]);
@@ -763,14 +832,17 @@
       variantes.forEach(v=>{ (porReceta[v.recipeId] = porReceta[v.recipeId]||[]).push(v); });
       recipes.forEach(r=>{ r.variantes = porReceta[r.id] || []; });
     }
+    if(gen !== sessionGen) throw staleError();
     state = {insumos, recipes, compras, justificados, departamentos};
   }
 
   async function refreshAndRender(){
     const note = document.getElementById('cr-save-note');
     if(note) note.textContent = 'Actualizando…';
+    const gen = sessionGen;
     try{
       await loadAllData();
+      if(gen !== sessionGen) return;
       renderContent();
       if(note){ note.textContent = 'Al día'; setTimeout(()=>{ if(note) note.textContent = '\u00a0'; }, 1200); }
     }catch(e){
@@ -877,7 +949,7 @@
         let debounceTimer;
         inp.addEventListener("input", ()=>{
           clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(async ()=>{
+          debounceTimer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = (f==="precioCompra"||f==="cantidadPresentacion"||f==="merma") ? n(inp.value) : inp.value;
             try{
@@ -1071,7 +1143,7 @@
       let timer;
       inp.addEventListener("input", ()=>{
         clearTimeout(timer);
-        timer = setTimeout(async ()=>{
+        timer = sessionTimeout(async ()=>{
           const f = inp.dataset.f;
           const val = (f==="rendimiento"||f==="porciones") ? Math.max(0.001,n(inp.value)) : inp.value;
           try{ await api.recipes.update(recipe.id, {[f]: val}); await refreshAndRender(); }
@@ -1083,7 +1155,7 @@
       let timer;
       inp.addEventListener("input", ()=>{
         clearTimeout(timer);
-        timer = setTimeout(async ()=>{
+        timer = sessionTimeout(async ()=>{
           try{ await api.recipes.update(recipe.id, {[inp.dataset.f]: n(inp.value)}); await refreshAndRender(); }
           catch(e){ toast(e.message); }
         }, 500);
@@ -1143,7 +1215,7 @@
         let timer;
         inp.addEventListener("input", ()=>{
           clearTimeout(timer);
-          timer = setTimeout(async ()=>{
+          timer = sessionTimeout(async ()=>{
             const f = inp.dataset.vf;
             const val = f==="precioFinal" ? n(inp.value) : inp.value;
             try{ await api.variantes.update(variantId, {[f]: val}); await refreshAndRender(); }
@@ -1453,7 +1525,7 @@
         const evt = inp.type==='date' ? 'change' : 'input';
         inp.addEventListener(evt, ()=>{
           clearTimeout(timer);
-          timer = setTimeout(async ()=>{
+          timer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = (f==="nombre"||f==="periodoInicio"||f==="periodoFin") ? inp.value : Math.max(0,n(inp.value));
             try{ await api.departamentos.update(id, {[f]: val}); await refreshAndRender(); }
@@ -1484,7 +1556,7 @@
         const evt = (inp.tagName==='SELECT' || inp.type==='date') ? 'change' : 'input';
         inp.addEventListener(evt, ()=>{
           clearTimeout(timer);
-          timer = setTimeout(async ()=>{
+          timer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = f==="importe" ? n(inp.value) : (inp.value || null);
             try{ await api.compras.update(id, {[f]: val}); await refreshAndRender(); }
@@ -1511,7 +1583,7 @@
         const evt = inp.tagName==='SELECT' ? 'change' : 'input';
         inp.addEventListener(evt, ()=>{
           clearTimeout(timer);
-          timer = setTimeout(async ()=>{
+          timer = sessionTimeout(async ()=>{
             const f = inp.dataset.f;
             const val = f==="importe" ? n(inp.value) : inp.value;
             try{ await api.justificados.update(id, {[f]: val}); await refreshAndRender(); }
@@ -1747,6 +1819,7 @@
   };
 
   let csvContext = null;
+  let csvReader = null;
   function openCsvModal(tipo){
     csvContext = {tipo, parsedRows:null};
     const cfg = CSV_CONFIGS[tipo];
@@ -1758,12 +1831,22 @@
     document.getElementById("cr-csv-confirm").style.display = "none";
     document.getElementById("cr-csv-modal").classList.add("show");
   }
-  function closeCsvModal(){ document.getElementById("cr-csv-modal").classList.remove("show"); csvContext = null; }
+  function closeCsvModal(){
+    if(csvReader){ try{ csvReader.abort(); }catch(e){} csvReader = null; }
+    csvContext = null;
+    const modal = document.getElementById("cr-csv-modal"); if(modal) modal.classList.remove("show");
+    const f = document.getElementById("cr-csv-file"); if(f) f.value = "";
+    ["cr-csv-preview","cr-csv-summary"].forEach(id => { const el = document.getElementById(id); if(el) el.innerHTML = ""; });
+    const pw = document.getElementById("cr-csv-preview-wrap"); if(pw) pw.style.display = "none";
+    const cb = document.getElementById("cr-csv-confirm"); if(cb) cb.style.display = "none";
+  }
 
   function handleCsvFile(file){
     const cfg = CSV_CONFIGS[csvContext.tipo];
     const reader = new FileReader();
+    csvReader = reader;
     reader.onload = (e)=>{
+      if(!csvContext || csvReader !== reader) return;   // el modal se cerró (p. ej. cierre de sesión)
       const {data} = parseCSV(e.target.result);
       const parsed = []; let omitidas = 0;
       data.forEach(r=>{ const mapped = cfg.mapRow(r); if(mapped) parsed.push(mapped); else omitidas++; });
@@ -1795,9 +1878,12 @@
     document.getElementById("cr-csv-confirm").addEventListener("click", async ()=>{
       if(!csvContext || !csvContext.parsedRows || !csvContext.parsedRows.length) return;
       const cfg = CSV_CONFIGS[csvContext.tipo];
+      const rows = csvContext.parsedRows;
+      const gen = sessionGen;
       try{
-        const resultado = await cfg.apply(csvContext.parsedRows);
-        const totalFilas = csvContext.parsedRows.length;
+        const resultado = await cfg.apply(rows);
+        if(gen !== sessionGen) return;
+        const totalFilas = rows.length;
         closeCsvModal();
         await refreshAndRender();
         toast(cfg.toastMsg ? cfg.toastMsg(resultado) : `${totalFilas} filas importadas correctamente`);
@@ -1938,17 +2024,20 @@
   // ARRANQUE
   // ============================================================
   async function bootApp(){
+    const gen = sessionGen;
     document.getElementById('cr-login-screen').classList.add('cr-app-hidden');
     document.getElementById('cr-loading-screen').classList.remove('cr-app-hidden');
     try{
       await loadAllData();
+      if(gen !== sessionGen || !authToken) return;   // la sesión se cerró mientras cargaba
       document.getElementById('cr-loading-screen').classList.add('cr-app-hidden');
       document.getElementById('costeo-root').classList.remove('cr-app-hidden');
       let email = '';
-      try{ email = sessionStorage.getItem('cr-email') || ''; }catch(e){}
+      try{ email = sessionStorage.getItem('cr-label') || ''; }catch(e){}
       document.getElementById('cr-user-badge').innerHTML = email ? `Sesión: <b>${esc(email)}</b>` : '';
       renderContent();
     }catch(e){
+      if(gen !== sessionGen || (e && e.stale)) return;  // ya se cerró o expiró: nada que mostrar
       document.getElementById('cr-loading-screen').classList.add('cr-app-hidden');
       doLogout();
       const errEl = document.getElementById('cr-login-error');
