@@ -512,6 +512,50 @@
     return payload ? payload.roleCode : null;
   }
 
+  // ---------- Cierre de sesión por inactividad ----------
+  const IDLE_MS = 15 * 60 * 1000;   // 15 minutos sin actividad
+  let idleTimer = null;
+  let idleListening = false;
+  let lastActivity = Date.now();
+
+  function markActivity(){
+    const now = Date.now();
+    if(now - lastActivity < 1000) return; // no escribir en cada movimiento
+    lastActivity = now;
+    try{ sessionStorage.setItem('cr-last', String(now)); }catch(e){}
+  }
+
+  function idleExpired(){
+    let last = lastActivity;
+    try{ const v = parseInt(sessionStorage.getItem('cr-last') || '', 10); if(v) last = Math.max(last, v); }catch(e){}
+    return Date.now() - last >= IDLE_MS;
+  }
+
+  function checkIdle(){
+    if(!authToken) return;
+    if(idleExpired()){
+      doLogout();
+      const errEl = document.getElementById('cr-login-error');
+      if(errEl){ errEl.textContent = 'Tu sesión se cerró por inactividad. Vuelve a iniciar sesión.'; errEl.classList.add('show'); }
+    }
+  }
+
+  function startIdleWatch(){
+    lastActivity = Date.now();
+    try{ sessionStorage.setItem('cr-last', String(lastActivity)); }catch(e){}
+    if(!idleListening){
+      ['pointerdown','keydown','touchstart','wheel'].forEach(ev => window.addEventListener(ev, markActivity, {passive:true}));
+      document.addEventListener('visibilitychange', () => { if(!document.hidden) checkIdle(); });
+      idleListening = true;
+    }
+    if(idleTimer) clearInterval(idleTimer);
+    idleTimer = setInterval(checkIdle, 30000);
+  }
+
+  function stopIdleWatch(){
+    if(idleTimer){ clearInterval(idleTimer); idleTimer = null; }
+  }
+
   function saveSession(token, apiBase, label){
     authToken = token;
     API_BASE = apiBase;
@@ -520,13 +564,20 @@
       sessionStorage.setItem('cr-api-base', apiBase);
       sessionStorage.setItem('cr-label', label || '');
     }catch(e){ /* modo privado o similar: la sesión no sobrevive un refresh, no pasa nada grave */ }
+    startIdleWatch();
   }
 
   function restoreSession(){
     try{
       const t = sessionStorage.getItem('cr-token');
       const b = sessionStorage.getItem('cr-api-base');
-      if(t && b){ authToken = t; API_BASE = b; return true; }
+      if(t && b){
+        authToken = t; API_BASE = b;
+        const last = parseInt(sessionStorage.getItem('cr-last') || '', 10);
+        if(last && Date.now() - last >= IDLE_MS){ clearSession(); return false; }
+        startIdleWatch();
+        return true;
+      }
     }catch(e){}
     return false;
   }
@@ -537,7 +588,9 @@
       sessionStorage.removeItem('cr-token');
       sessionStorage.removeItem('cr-api-base');
       sessionStorage.removeItem('cr-label');
+      sessionStorage.removeItem('cr-last');
     }catch(e){}
+    stopIdleWatch();
   }
 
   function doLogout(){

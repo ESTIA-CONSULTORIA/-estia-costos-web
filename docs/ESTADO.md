@@ -2,6 +2,16 @@
 
 **Última actualización:** 2026-12-08 (Claude)
 
+## En revisión: rama `feat/cierre-inactividad` (repo web)
+Cierre de sesión por inactividad (15 min) en `index.html`:
+- Se reinicia con clic, teclado, toque o rueda; revisa cada 30 s y al volver a la pestaña.
+- La última actividad se guarda en `sessionStorage` (`cr-last`); al restaurar una sesión vieja la descarta.
+- Al expirar muestra "Tu sesión se cerró por inactividad" en el login.
+- Probado con jsdom: carga sin errores; sesión con 20 min de inactividad se descarta, con 2 min se conserva.
+**Que revise GPT:** que el temporizador no cierre sesiones activas (ej. captura larga de datos solo con mouse sobre un campo), que `cr-last` no fuga datos y que la sesión se limpie en todos los caminos de logout.
+**No desplegado:** la dirección pública lee `main`; no cambia hasta aprobar y unir.
+
+
 ## Hecho
 - Recuperación: el sitio dejó de abrir en Netlify por falta de pago. Se publicó en Cloudflare:
   - Worker `estia-costos` (lee `index.html` de `main` del repo web).
@@ -11,7 +21,7 @@
 
 ## Pendiente
 - Comprobar el login completo en la dirección nueva.
-- Verificar cierre de sesión por inactividad.
+- Cierre por inactividad: hecho en rama, falta revisión.
 - Restringir CORS (hoy `app.enableCors()` abierto).
 - Endpoints `/admin/health` y `/admin/companies` para el panel de ESTIA.
 
