@@ -1907,8 +1907,12 @@
         const totalFilas = rows.length;
         closeCsvModal();
         await refreshAndRender();
+        if(gen !== sessionGen || !authToken) return;   // la sesión se cerró durante el refresco: sin aviso
         toast(cfg.toastMsg ? cfg.toastMsg(resultado) : `${totalFilas} filas importadas correctamente`);
-      }catch(e){ toast(e.message); }
+      }catch(e){
+        if(gen !== sessionGen || (e && e.stale)) return;
+        toast(e.message);
+      }
     });
   }
 
@@ -2013,7 +2017,7 @@
   }
 
   async function renderUsuariosTab(){
-    if(!authToken) return;
+    if(!authToken || activeTab !== 'usuarios') return;   // sin sesión o en otra pestaña: no se toca el DOM ni se pide nada
     const gen = sessionGen;
     const vigente = () => gen === sessionGen && authToken && activeTab === 'usuarios';
     const el = document.getElementById('cr-content');

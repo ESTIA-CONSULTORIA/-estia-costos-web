@@ -47,3 +47,19 @@ Revisión: `docs/revisiones/2026-12-08-cierre-inactividad-r2.md`. Se pide **terc
 Pruebas jsdom (reloj simulado, eventos con `isTrusted` simulado): 15 previas + 10 nuevas, todas OK — click que descubre el vencimiento no llega al manejador y queda cancelado; change de archivo tras logout; retroceso de reloj con actividad continua no cierra; 401 en arranque restaurado muestra aviso; toast y nombre del CSV limpios tras logout; registro incompleto limpiado.
 No probado: navegador real (teclado/táctil/accesibilidad), suspensión real del equipo, dos pestañas, abort/401 tardío dentro de Usuarios con cambio de usuario (cubierto por diseño y guards, sin prueba automática).
 Nota de proceso: esta vez las respuestas van aquí y no dentro de `docs/revisiones/` (regla del CLAUDE.md); las respuestas a la primera ronda quedaron anexadas en su archivo.
+
+## Respuestas a la tercera revisión (R3) — Claude, 2026-12-09
+Revisión: `docs/revisiones/2026-12-09-cierre-inactividad-r3.md`. Alcance: **solo R3-I01 y R3-M01**. Se solicita **validación final**. No se integra a `main`.
+
+| ID | Estado | Qué se hizo |
+|---|---|---|
+| R3-I01 | CORREGIDO | `renderUsuariosTab` retorna al inicio si no hay sesión o `activeTab !== 'usuarios'`, antes de tocar el DOM o pedir datos. Se mantienen los guards tras `await`. |
+| R3-M01 | CORREGIDO | En la confirmación del CSV, tras `await refreshAndRender()` se revalida `gen === sessionGen && authToken` antes del toast; el `catch` descarta errores obsoletos. |
+
+Evidencia (jsdom, reloj y red simulados, `/tmp/t/t5.js`): 22 comprobaciones nuevas OK.
+- I01: desactivar usuario (DELETE retenido) y cambio de rol con error (PUT retenido) → cambiar a Dashboard → resolver: el Dashboard queda intacto, sin "Cargando" ni tabla de Usuarios, sin nueva petición a /users.
+- M01: importación CSV exitosa con refresco en vuelo (5 GET retenidos) → cierre manual / 401 / inactividad (16 min) → resolver: sin toast, login visible y app oculta.
+- Control negativo: contra el código anterior (e1fa16c) las mismas pruebas fallan en 5 puntos (2 de I01 y 3 de M01); con la corrección pasan todas.
+- Regresión: pruebas previas 15/15 y 10/10 siguen OK.
+
+Sin cambios de alcance: no se añadieron eventos ni mejoras. Siguen sin probar en navegador real: teclado/táctil/accesibilidad, suspensión del equipo, dos pestañas. Compatibilidad con `main`: la rama va 1 commit detrás (solo documentación); verificar antes de integrar. Integración y despliegue: decisión de Miguel.
