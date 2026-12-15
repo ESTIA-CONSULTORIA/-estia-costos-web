@@ -2,7 +2,9 @@
 
 **Última actualización:** 2026-12-15 (Claude)
 
-## En curso (2026-12-15): rama `feat/login-rediseno`
+## LIBERADO A `main` (2026-12-15, autorizado por Miguel): rediseño del login (PR #3)
+Commit `271ea7a`. Versión anterior para reversión: `5ed2789` (revertir el commit del PR y push). Verificado en https://costos.estiaconsultoria.com con navegador: carga el login nuevo, pestañas correo/NIP, validaciones, opciones avanzadas y vista de celular. No se probó un inicio de sesión con una cuenta real.
+
 Pedido por Miguel: mejorar el login. Solo cambia la pantalla de inicio de sesión; la app por dentro queda igual.
 - Identidad ESTIA: fondo Azul Estia 01 con textura fina, botón y acentos en Azul Estia 02/03 y Cian, tipografía Montserrat (Google Fonts, con respaldo del sistema).
 - Tarjeta en dos columnas (marca a la izquierda, formulario a la derecha); en celular se apila y la marca se reduce.
@@ -12,7 +14,7 @@ Pedido por Miguel: mejorar el login. Solo cambia la pantalla de inicio de sesió
 - Pestañas ahora son botones con `aria-selected`; Enter también envía desde correo, empresa y nombre.
 - IDs y lógica de login, NIP, restablecimiento y cierre por inactividad sin cambios.
 - Pruebas jsdom: 20/20 OK (correo, NIP, errores, restablecer con validaciones y borrado de llave, vistas, sin errores de script). No se probó en navegador real (este entorno no tiene navegador).
-- Para revisar por GPT: que no se haya roto ningún ID usado por el script y que el `.cr-btn` global no cambie fuera del login.
+- Para revisar por GPT (ya liberado): que no se haya roto ningún ID usado por el script y que el `.cr-btn` global no cambie fuera del login.
 
 ## En curso (2026-12-15): rama `feat/restablecer-password-dueno`
 Pedido por Miguel: no existe forma de recuperar la contraseña del dueño. Se agrega en el login, dentro de "Opciones avanzadas", un bloque "Restablecer contraseña de dueño" (correo, llave de soporte, contraseña nueva y su confirmación).
