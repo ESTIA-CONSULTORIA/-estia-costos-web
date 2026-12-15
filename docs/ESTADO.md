@@ -2,6 +2,18 @@
 
 **Última actualización:** 2026-12-15 (Claude)
 
+## En curso (2026-12-15): rama `feat/login-rediseno`
+Pedido por Miguel: mejorar el login. Solo cambia la pantalla de inicio de sesión; la app por dentro queda igual.
+- Identidad ESTIA: fondo Azul Estia 01 con textura fina, botón y acentos en Azul Estia 02/03 y Cian, tipografía Montserrat (Google Fonts, con respaldo del sistema).
+- Tarjeta en dos columnas (marca a la izquierda, formulario a la derecha); en celular se apila y la marca se reduce.
+- "Opciones avanzadas" (servidor y restablecer contraseña de dueño) ahora es una vista dentro de la misma tarjeta con botón Volver y Escape; ya no alarga la pantalla.
+- Logos del ecosistema al pie de la pantalla, pequeños y del mismo tamaño.
+- Motivo de temporada por mes (copos y "Felices fiestas" en diciembre); decorativo, sin clics, quieto con `prefers-reduced-motion`.
+- Pestañas ahora son botones con `aria-selected`; Enter también envía desde correo, empresa y nombre.
+- IDs y lógica de login, NIP, restablecimiento y cierre por inactividad sin cambios.
+- Pruebas jsdom: 20/20 OK (correo, NIP, errores, restablecer con validaciones y borrado de llave, vistas, sin errores de script). No se probó en navegador real (este entorno no tiene navegador).
+- Para revisar por GPT: que no se haya roto ningún ID usado por el script y que el `.cr-btn` global no cambie fuera del login.
+
 ## En curso (2026-12-15): rama `feat/restablecer-password-dueno`
 Pedido por Miguel: no existe forma de recuperar la contraseña del dueño. Se agrega en el login, dentro de "Opciones avanzadas", un bloque "Restablecer contraseña de dueño" (correo, llave de soporte, contraseña nueva y su confirmación).
 - Llama sin sesión a `POST /tenants/restablecer-password` de la API (rama del mismo nombre en `estia-costos-api`), con `fetch` directo porque `apiFetch` exige sesión.
