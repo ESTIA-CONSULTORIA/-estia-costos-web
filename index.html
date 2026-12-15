@@ -246,6 +246,13 @@
   .cr-eco-product.active span{color:var(--amber-soft);}
   .cr-login-advanced{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;}
   .cr-login-advanced summary{font-size:11px;color:var(--muted);cursor:pointer;}
+  .cr-reset-box{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);}
+  .cr-reset-title{font-size:12px;color:var(--cream);margin-bottom:2px;}
+  .cr-reset-desc{font-size:11px;color:var(--muted);margin-bottom:8px;}
+  .cr-reset-msg{font-size:12px;margin:6px 0 8px;display:none;line-height:1.4;}
+  .cr-reset-msg.show{display:block;}
+  .cr-reset-msg.ok{color:#8fbf8f;}
+  .cr-reset-msg.bad{color:#d9826f;}
   .cr-login-mode-tabs{display:flex;gap:6px;margin-bottom:16px;}
   .cr-login-mode-tab{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--muted);
     border-radius:7px;padding:8px;font-size:12px;cursor:pointer;text-align:center;}
@@ -335,6 +342,28 @@
       <div class="cr-login-field" style="margin-top:10px;">
         <label>Servidor (API)</label>
         <input type="text" id="cr-login-apiurl" placeholder="https://...">
+      </div>
+      <div class="cr-reset-box">
+        <div class="cr-reset-title">Restablecer contraseña de dueño</div>
+        <div class="cr-reset-desc">Solo para soporte de ESTIA. Pide la llave de soporte del servidor.</div>
+        <div class="cr-login-field">
+          <label>Correo del dueño</label>
+          <input type="email" id="cr-reset-email" autocomplete="off" placeholder="dueno@empresa.com">
+        </div>
+        <div class="cr-login-field">
+          <label>Llave de soporte</label>
+          <input type="password" id="cr-reset-key" autocomplete="off">
+        </div>
+        <div class="cr-login-field">
+          <label>Contraseña nueva (mínimo 8)</label>
+          <input type="password" id="cr-reset-pass" autocomplete="new-password">
+        </div>
+        <div class="cr-login-field">
+          <label>Repite la contraseña nueva</label>
+          <input type="password" id="cr-reset-pass2" autocomplete="new-password">
+        </div>
+        <div class="cr-reset-msg" id="cr-reset-msg"></div>
+        <button class="cr-btn secondary small" id="cr-reset-submit" type="button">Restablecer</button>
       </div>
     </details>
   </div>
@@ -2128,6 +2157,56 @@
       if(e.key === 'Enter') document.getElementById('cr-login-submit').click();
     });
     document.getElementById('cr-login-apiurl').value = DEFAULT_API_BASE;
+    initResetForm();
+  }
+
+  // ---------- Restablecer contraseña de dueño (soporte) ----------
+  // No usa apiFetch porque se usa sin sesión. La llave y las contraseñas
+  // nunca se guardan: se limpian de la pantalla al terminar.
+  function initResetForm(){
+    const btn = document.getElementById('cr-reset-submit');
+    const msg = document.getElementById('cr-reset-msg');
+    const show = (text, ok) => {
+      msg.textContent = text;
+      msg.className = 'cr-reset-msg show ' + (ok ? 'ok' : 'bad');
+    };
+    btn.addEventListener('click', async ()=>{
+      const email = document.getElementById('cr-reset-email').value.trim();
+      const keyEl = document.getElementById('cr-reset-key');
+      const p1El = document.getElementById('cr-reset-pass');
+      const p2El = document.getElementById('cr-reset-pass2');
+      const setupKey = keyEl.value;
+      const nuevaPassword = p1El.value;
+      if(!email || !setupKey || !nuevaPassword){ show('Escribe el correo, la llave y la contraseña nueva.', false); return; }
+      if(nuevaPassword.length < 8){ show('La contraseña nueva debe tener al menos 8 caracteres.', false); return; }
+      if(nuevaPassword !== p2El.value){ show('Las dos contraseñas no coinciden.', false); return; }
+      const base = (document.getElementById('cr-login-apiurl').value.trim() || DEFAULT_API_BASE).replace(/\/+$/,'');
+      btn.disabled = true;
+      try{
+        let res;
+        try{
+          res = await fetch(base + '/tenants/restablecer-password', {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({setupKey, email, nuevaPassword})
+          });
+        }catch(e){ show('No se pudo conectar con el servidor.', false); return; }
+        let data = null;
+        try{ data = await res.json(); }catch(e){}
+        if(!res.ok){
+          const m = (data && (data.message || data.error)) || ('Error ' + res.status);
+          show(Array.isArray(m) ? m.join(', ') : m, false);
+          return;
+        }
+        keyEl.value = ''; p1El.value = ''; p2El.value = '';
+        document.getElementById('cr-login-email').value = email;
+        setLoginMode('email');
+        show('Listo. Ya puedes entrar con tu correo y la contraseña nueva.', true);
+      } finally {
+        keyEl.value = '';
+        btn.disabled = false;
+      }
+    });
   }
 
   document.getElementById('cr-logout').addEventListener('click', doLogout);

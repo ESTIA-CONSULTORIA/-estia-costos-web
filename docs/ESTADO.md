@@ -1,6 +1,14 @@
 # Estado del proyecto (lo actualiza el constructor)
 
-**Última actualización:** 2026-12-09 (Claude)
+**Última actualización:** 2026-12-15 (Claude)
+
+## En curso (2026-12-15): rama `feat/restablecer-password-dueno`
+Pedido por Miguel: no existe forma de recuperar la contraseña del dueño. Se agrega en el login, dentro de "Opciones avanzadas", un bloque "Restablecer contraseña de dueño" (correo, llave de soporte, contraseña nueva y su confirmación).
+- Llama sin sesión a `POST /tenants/restablecer-password` de la API (rama del mismo nombre en `estia-costos-api`), con `fetch` directo porque `apiFetch` exige sesión.
+- Valida mínimo 8 caracteres y que las dos contraseñas coincidan. La llave y las contraseñas no se guardan y se borran de la pantalla al terminar.
+- Si sale bien, deja el correo en el login y cambia al modo correo.
+- Depende de que la API con el endpoint esté desplegada y de que `SUPERADMIN_SETUP_KEY` exista en Railway.
+- Pendiente: revisión de GPT, prueba en navegador y aprobación de Miguel antes de unir a `main`. No se ejecutaron pruebas jsdom; solo se revisó la sintaxis del script.
 
 ## LIBERADO A `main` (2026-12-09, autorizado por Miguel)
 Avance rápido de `feat/cierre-inactividad` a `main` (commit `b400326`; `index.html` blob `149801e`). Versión estable anterior para reversión: `2cccd87`. **Verificación en la dirección pública: pendiente** (el login carga; no se pudo confirmar aún que sirva el código nuevo por la caché). Prueba en navegador real: pendiente.
