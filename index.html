@@ -713,6 +713,7 @@
     document.getElementById('cr-login-screen').classList.remove('cr-app-hidden');
     document.getElementById('cr-login-password').value = '';
     document.getElementById('cr-login-nip').value = '';
+    limpiarCamposRestablecer();
   }
 
   async function completeLogin(loginFn, apiBase, label){
@@ -2160,6 +2161,14 @@
     initResetForm();
   }
 
+  // Borra la llave y las dos contraseñas nuevas (éxito, error o salida).
+  function limpiarCamposRestablecer(){
+    ['cr-reset-key','cr-reset-pass','cr-reset-pass2'].forEach(id=>{
+      const el = document.getElementById(id);
+      if(el) el.value = '';
+    });
+  }
+
   // ---------- Restablecer contraseña de dueño (soporte) ----------
   // No usa apiFetch porque se usa sin sesión. La llave y las contraseñas
   // nunca se guardan: se limpian de la pantalla al terminar.
@@ -2198,12 +2207,11 @@
           show(Array.isArray(m) ? m.join(', ') : m, false);
           return;
         }
-        keyEl.value = ''; p1El.value = ''; p2El.value = '';
         document.getElementById('cr-login-email').value = email;
         setLoginMode('email');
         show('Listo. Ya puedes entrar con tu correo y la contraseña nueva.', true);
       } finally {
-        keyEl.value = '';
+        limpiarCamposRestablecer();
         btn.disabled = false;
       }
     });
