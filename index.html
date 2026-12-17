@@ -2331,6 +2331,18 @@
         errEl.classList.add('show');
         return;
       }
+      // Las cuentas creadas solo con NIP tienen un correo interno (nombre@empresa.local)
+      // y no tienen contraseña: se pasa a "Nombre y NIP" con la empresa ya escrita.
+      const internoNip = /^[^@\s]+@([a-z0-9-]+)\.local$/i.exec(email);
+      if(internoNip){
+        document.getElementById('cr-login-password').value = '';
+        setLoginMode('pin');
+        document.getElementById('cr-login-tenantslug').value = internoNip[1].toLowerCase();
+        errEl.textContent = 'Esta cuenta entra con Nombre y NIP. Ya escribimos tu empresa; pon tu nombre y tu NIP.';
+        errEl.classList.add('show');
+        document.getElementById('cr-login-nombre').focus();
+        return;
+      }
       doLogin(email, password, apiUrl || DEFAULT_API_BASE);
     });
     document.getElementById('cr-login-password').addEventListener('keydown', (e)=>{
