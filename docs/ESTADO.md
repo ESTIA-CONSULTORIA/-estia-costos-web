@@ -1,6 +1,19 @@
 # Estado del proyecto (lo actualiza el constructor)
 
-**Última actualización:** 2026-12-15 (Claude)
+**Última actualización:** 2026-12-18 (Claude)
+
+## PARA REVISAR POR GPT (pedido por Miguel, 2026-12-18)
+Cambios que ya están en `main` y **no pasaron revisión de GPT**. Rango a revisar: `9325336..e40c3bf` (solo `index.html` y `docs/ESTADO.md`).
+- #1 y #2 (`048d992`, `0dbea61`, `ad8db56`, `5ed2789`): formulario "Restablecer contraseña de dueño" en Opciones avanzadas del login (correo, llave de soporte, contraseña nueva y confirmación) que llama sin sesión a `POST /tenants/restablecer-password`.
+- #3 (`271ea7a`): rediseño del login (identidad ESTIA, dos columnas, motivo de temporada, vista de opciones avanzadas).
+- #4 (`e40c3bf`): orienta a Nombre y NIP cuando escriben un correo interno `.local`.
+**Qué vigilar:**
+1. Restablecer contraseña: que la llave de soporte y las contraseñas nunca se guarden (almacenamiento, URL, consola) y se borren de pantalla al terminar, fallar o cerrar sesión; que no sirva para enumerar correos de dueños; límite de intentos/mensajes genéricos; que el endpoint de la API exista y esté protegido (revisar también el repo `estia-costos-api`, rama del mismo nombre).
+2. Que ningún ID usado por el script se haya roto y que `.cr-btn` global no cambie fuera del login.
+3. Que el cierre por inactividad aprobado (blob `149801e`) siga intacto: `IDLE_MS`, `markActivity`, `doLogout`/`resetUi`, y que los campos nuevos del restablecimiento también se limpien en `resetUi`.
+4. Accesibilidad básica del login (pestañas con `aria-selected`, foco, Escape/Volver).
+**Aviso de proceso:** el apartado "En curso" de más abajo decía que el restablecimiento no se uniría a `main` sin revisión; el historial muestra que ya está en `main`. Se deja constancia; el constructor no lo liberó en esta sesión.
+Dejar los hallazgos en `docs/revisiones/2026-12-18-login-y-restablecer.md`.
 
 ## LIBERADO A `main` (2026-12-15, autorizado por Miguel): rediseño del login (PR #3)
 Commit `271ea7a`. Versión anterior para reversión: `5ed2789` (revertir el commit del PR y push). Verificado en https://costos.estiaconsultoria.com con navegador: carga el login nuevo, pestañas correo/NIP, validaciones, opciones avanzadas y vista de celular. No se probó un inicio de sesión con una cuenta real.
