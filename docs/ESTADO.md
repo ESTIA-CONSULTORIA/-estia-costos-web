@@ -2,6 +2,16 @@
 
 **Última actualización:** 2026-12-18 (Claude)
 
+## CIERRE POR INACTIVIDAD: CONCLUIDO (2026-12-18, Miguel)
+En producción (https://costos.estiaconsultoria.com, código de `main` con el `index.html` aprobado por GPT). Pruebas en navegador real (Chrome, cuenta de Miguel, solo lectura, sin guardar ni borrar datos):
+- Login inválido con datos falsos: "Credenciales inválidas", sin aviso de sesión expirada, sin claves de sesión.
+- Clic real y teclado (Tab): renuevan `cr-last`; el foco avanza entre pestañas.
+- Recarga con 5 min de inactividad: conserva la sesión y no reinicia el reloj.
+- Dos pestañas: la nueva abre sin sesión; la original conserva la suya (política por pestaña, aceptada).
+- Clic real tras 16 min simulados (relojes adelantados en la página): cierra sesión, el clic no abre nada, se vacía la pantalla, aviso de inactividad y claves de sesión borradas.
+- Nota: una primera simulación fue inválida (se cambió el dato guardado, no el reloj en memoria); se repitió bien.
+**Sin probar (pendiente, no bloquea):** suspensión/reactivación real del equipo; cierre por 401 tardío (no se forzó en una cuenta real; hacerlo con cuenta de prueba); táctil y lector de pantalla.
+
 ## PARA REVISAR POR GPT (pedido por Miguel, 2026-12-18)
 Cambios que ya están en `main` y **no pasaron revisión de GPT**. Rango a revisar: `9325336..e40c3bf` (solo `index.html` y `docs/ESTADO.md`).
 - #1 y #2 (`048d992`, `0dbea61`, `ad8db56`, `5ed2789`): formulario "Restablecer contraseña de dueño" en Opciones avanzadas del login (correo, llave de soporte, contraseña nueva y confirmación) que llama sin sesión a `POST /tenants/restablecer-password`.
